@@ -444,6 +444,15 @@ ShaderProgram* GfxRenderingAPIOGL::CreateAndLoadNewShader(uint64_t shader_id0, u
     glAttachShader(shader_program, vertex_shader);
     glAttachShader(shader_program, fragment_shader);
     glLinkProgram(shader_program);
+    {
+        GLint linked = 0;
+        glGetProgramiv(shader_program, GL_LINK_STATUS, &linked);
+        if (!linked) {
+            char log[1024] = {};
+            glGetProgramInfoLog(shader_program, sizeof(log) - 1, nullptr, log);
+            SPDLOG_ERROR("Shader program link failed: {}", log);
+        }
+    }
 
     size_t cnt = 0;
 
@@ -584,7 +593,9 @@ void GfxRenderingAPIOGL::UploadTexture(const uint8_t* rgba32_buf, uint32_t width
 }
 
 #ifdef USE_OPENGLES
-#define GL_MIRROR_CLAMP_TO_EDGE 0x8743
+// GL_MIRROR_CLAMP_TO_EDGE is not part of OpenGL ES 3.0 (the call would raise GL_INVALID_ENUM and leave the wrap mode
+// untouched), mirrored repeat is the closest thing.
+#define GL_MIRROR_CLAMP_TO_EDGE GL_MIRRORED_REPEAT
 #endif
 
 static uint32_t gfx_cm_to_opengl(uint32_t val) {
@@ -741,6 +752,16 @@ void GfxRenderingAPIOGL::Init() {
     mPixelDepthRbSize = 1;
 
     glGetIntegerv(GL_MAX_SAMPLES, &mMaxMsaaLevel);
+
+    SPDLOG_INFO("OpenGL vendor: {}", (const char*)glGetString(GL_VENDOR));
+    SPDLOG_INFO("OpenGL renderer: {}", (const char*)glGetString(GL_RENDERER));
+    SPDLOG_INFO("OpenGL version: {}", (const char*)glGetString(GL_VERSION));
+    SPDLOG_INFO("GLSL version: {}", (const char*)glGetString(GL_SHADING_LANGUAGE_VERSION));
+    GLint depthBits = 0, redBits = 0, alphaBits = 0;
+    glGetIntegerv(GL_DEPTH_BITS, &depthBits);
+    glGetIntegerv(GL_RED_BITS, &redBits);
+    glGetIntegerv(GL_ALPHA_BITS, &alphaBits);
+    SPDLOG_INFO("Surface: red bits {}, alpha bits {}, depth bits {}", redBits, alphaBits, depthBits);
 }
 
 void GfxRenderingAPIOGL::OnResize() {
@@ -1029,7 +1050,7 @@ GfxRenderingAPIOGL::GetPixelDepth(int fb_id, const std::set<std::pair<float, flo
     // When looking up one value and the framebuffer is single-sampled, we can read pixels directly
     // Otherwise we need to blit first to a new buffer then read it
     if (coordinates.size() == 1 && fb.msaa_level <= 1) {
-        uint32_t depth_stencil_value;
+        uint32_t depth_stencil_value = 0;
         glBindFramebuffer(GL_FRAMEBUFFER, fb.fbo);
         int x = coordinates.begin()->first;
         int y = coordinates.begin()->second;
@@ -1072,7 +1093,7 @@ GfxRenderingAPIOGL::GetPixelDepth(int fb_id, const std::set<std::pair<float, flo
         }
 
         glBindFramebuffer(GL_READ_FRAMEBUFFER, mPixelDepthFb);
-        std::vector<uint32_t> depth_stencil_values(coordinates.size());
+        std::vector<uint32_t> depth_stencil_values(coordinates.size(), 0);
 #ifndef USE_OPENGLES // not supported on gles. Runs fine without it, but this may cause issues
         glReadPixels(0, 0, coordinates.size(), 1, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, depth_stencil_values.data());
 #endif

@@ -109,8 +109,15 @@ void Fast3dWindow::Init() {
     mWindowManagerApi->SetKeyboardCallbacks(KeyDown, KeyUp, AllKeysUp);
     mWindowManagerApi->SetMouseCallbacks(MouseButtonDown, MouseButtonUp);
 
+#ifdef __ANDROID__
+    // The N64 three-point filter is a heavy per-pixel shader path; phones default to the plain linear filter
+    // (it can still be changed in the graphics settings).
+    constexpr int kDefaultFilter = FILTER_LINEAR;
+#else
+    constexpr int kDefaultFilter = FILTER_THREE_POINT;
+#endif
     SetTextureFilter((FilteringMode)Ship::Context::GetRawInstance()->GetConsoleVariables()->GetInteger(
-        CVAR_TEXTURE_FILTER, FILTER_THREE_POINT));
+        CVAR_TEXTURE_FILTER, kDefaultFilter));
 }
 
 int32_t Fast3dWindow::GetTargetFps() {

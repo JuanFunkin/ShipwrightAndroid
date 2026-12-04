@@ -3973,6 +3973,16 @@ bool gfx_othermode_h_handler_f3d(F3DGfx** cmd0) {
     return false;
 }
 
+// Android on arm64 tags heap pointers in the top byte (0xB4...), so a real pointer can look like it is above the
+// 48-bit user address space. Drop the tag before range checks (the original pointer is still used to read memory).
+static inline uint64_t StripPointerTag(uint64_t value) {
+#if defined(__aarch64__)
+    return value & 0x00FFFFFFFFFFFFFFull;
+#else
+    return value;
+#endif
+}
+
 // A resolved address still in the N64 segmented range (<= 0x0FFFFFFF) usually means SegAddr
 // failed to resolve it (segment not set up). Keep it only if it belongs to a loaded module,
 // where it's a real low pointer (e.g. a static TLUT) rather than an unresolved segment addr.
@@ -4908,7 +4918,7 @@ static void gfx_step() {
             if (w1 < 0x10000
 #if UINTPTR_MAX > 0xFFFFFFFFu
                 // On 64-bit: filter kernel/sentinel addresses.
-                || w1 > 0x0000FFFFFFFFFFFFull
+                || StripPointerTag(w1) > 0x0000FFFFFFFFFFFFull
 #endif
             ) {
                 ++g_exec_stack.currCmd();
@@ -5354,7 +5364,7 @@ int32_t gfx_check_image_signature(const char* imgData) {
 #if UINTPTR_MAX > 0xFFFFFFFFu
     // On 64-bit: filter kernel/sentinel addresses. Upper bound covers all
     // user-space layouts (x86_64 47-bit canonical, ARM64 48-bit VA, etc.).
-    if (i > 0x0000FFFFFFFFFFFFull) {
+    if (StripPointerTag(i) > 0x0000FFFFFFFFFFFFull) {
         return 0;
     }
 #endif

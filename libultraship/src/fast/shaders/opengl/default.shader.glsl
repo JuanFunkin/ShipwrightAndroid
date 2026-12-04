@@ -170,7 +170,14 @@
                 @{s = o_clamp[i][0]}
                 @{t = o_clamp[i][1]}
 
-                vec2 texSize@{i} = TEX_SIZE(@{i});
+                @if(opengles)
+                    // Ask the GPU for the real size (like the older Android port did) instead of trusting the uniform
+                    // arrays: if they arrive as zero, 0.5 / texSize becomes infinite and every clamped texture
+                    // (text, dialogs, ocarina notes, menus) turns to garbage.
+                    vec2 texSize@{i} = vec2(textureSize(uTex@{i}, 0));
+                @else
+                    vec2 texSize@{i} = TEX_SIZE(@{i});
+                @end
 
                 @if(!s && !t)
                     vec2 vTexCoordAdj@{i} = vTexCoord@{i};

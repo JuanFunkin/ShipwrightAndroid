@@ -133,7 +133,13 @@ void SetSohMenuVisible(bool visible) {
 }
 
 int EventWatch(void*, SDL_Event* event) {
-    if (event->type == SDL_FINGERDOWN) {
+    if (event->type == SDL_KEYDOWN) {
+        // SDL turns the phone's back button / back gesture into a key press (the Java onBackPressed is never
+        // reached because SDL consumes the key), so it is caught here.
+        if (event->key.keysym.scancode == SDL_SCANCODE_AC_BACK && event->key.repeat == 0) {
+            sBackPressed = true;
+        }
+    } else if (event->type == SDL_FINGERDOWN) {
         std::lock_guard<std::mutex> lock(sFingerMutex);
         const ImVec2 p(event->tfinger.x, event->tfinger.y);
         sFingers[event->tfinger.fingerId] = p;
@@ -268,6 +274,7 @@ namespace SohAndroid {
 
 // Android's back button (the triangle / back gesture) opens and closes the SoH menu.
 void HandleBackButton() {
+    EnsureWatch();
     if (sBackPressed.exchange(false)) {
         if (sEdit) {
             sEdit = false;
